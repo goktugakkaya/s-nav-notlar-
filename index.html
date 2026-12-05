@@ -116,6 +116,21 @@ tr{break-inside:avoid}tbody tr:nth-child(even) td{background:var(--soft)}
   #toast{bottom:calc(90px + env(safe-area-inset-bottom));width:max-content;max-width:90%}
 }
 @media screen{[data-theme=dark]{--bar:#1e2024}}
+/* ---- tam sayfa çalışma modu ---- */
+#focusBar{display:none}
+@media screen{
+  [data-focus=on] header,[data-focus=on] aside{display:none!important}
+  [data-focus=on] .layout{display:block;max-width:none;padding:0}
+  [data-focus=on] #doc{min-height:100vh;border-radius:0;box-shadow:none;padding:40px max(24px,env(safe-area-inset-right)) 96px max(24px,env(safe-area-inset-left))}
+  [data-focus=on] #doc>*{max-width:980px;margin-left:auto;margin-right:auto}
+  [data-focus=on] .p,[data-focus=on] .li,[data-focus=on] .block{font-size:14.5px}
+  [data-focus=on] #focusBar{display:flex;align-items:center;gap:6px;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:9;max-width:calc(100% - 24px);padding:6px;background:var(--bar,#fff);border:1px solid var(--line);border-radius:99px;box-shadow:0 4px 18px rgba(0,0,0,.16)}
+  #focusBar button{border-radius:99px;min-width:38px;min-height:38px;padding:4px 12px}
+  #focusBar .ttl{font-size:13px;font-weight:600;max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px}
+  #focusBar button:disabled{opacity:.35;cursor:default}
+}
+@media print{#focusBar{display:none!important}}
+@media screen and (max-width:800px){.actions{grid-template-columns:repeat(4,1fr)}[data-focus=on] #doc{padding:20px 16px 90px}}
 </style>
 <script>
 let theme;
@@ -133,6 +148,7 @@ document.documentElement.dataset.mark=mark||"on";
   <div class="actions">
   <button id="btnTheme" type="button"></button>
   <button id="btnMark" type="button"></button>
+  <button id="btnFocus" type="button">⛶ Tam sayfa çalış</button>
   <button class="primary" id="btnOne">⬇ Bu dersi PDF yap</button>
   <button id="btnAll">Tüm dersleri tek tek PDF yap</button>
   </div>
@@ -145,6 +161,12 @@ document.documentElement.dataset.mark=mark||"on";
       <input type="file" id="file" accept=".md,.markdown,.txt" multiple hidden></div>
   </aside>
   <main><div id="doc"></div></main>
+</div>
+<div id="focusBar">
+  <button id="fPrev" type="button" title="Önceki ders (←)">←</button>
+  <span class="ttl" id="fTitle"></span>
+  <button id="fNext" type="button" title="Sonraki ders (→)">→</button>
+  <button id="fExit" type="button" title="Çık (Esc)">✕ Çık</button>
 </div>
 <div id="toast"></div>
 <script>
@@ -285,7 +307,52 @@ function show(){
   if(!COURSES.length){doc.innerHTML='<div class="empty">Henüz ders yok. Bir .md dosyası ekle.</div>';return}
   doc.innerHTML=COURSES[current].html;
   scrollTo({top:0});
+  updateFocusBar();
 }
+function updateFocusBar(){
+  const n=COURSES.length;
+  document.getElementById("fTitle").textContent=n?COURSES[current].short:"";
+  document.getElementById("fPrev").disabled=current<=0;
+  document.getElementById("fNext").disabled=current>=n-1;
+}
+let usedFS=false;
+function setFocus(on){
+  const root=document.documentElement;
+  if(on===(root.dataset.focus==="on"))return;
+  root.dataset.focus=on?"on":"off";
+  const b=document.getElementById("btnFocus");
+  b.textContent=on?"✕ Tam sayfadan çık":"⛶ Tam sayfa çalış";
+  if(on){
+    usedFS=false;
+    try{
+      const r=root.requestFullscreen&&root.requestFullscreen();
+      if(r&&r.then){r.then(()=>{usedFS=true}).catch(()=>{})}
+    }catch(e){}
+    toast("Çıkmak için Esc veya ✕ Çık · ← → ile dersler arası geç");
+  }else{
+    if(document.fullscreenElement){try{document.exitFullscreen()}catch(e){}}
+    usedFS=false;
+  }
+  updateFocusBar();
+}
+function goCourse(d){
+  const k=current+d;
+  if(k<0||k>=COURSES.length)return;
+  current=k;show();
+}
+document.getElementById("btnFocus").onclick=()=>setFocus(document.documentElement.dataset.focus!=="on");
+document.getElementById("fExit").onclick=()=>setFocus(false);
+document.getElementById("fPrev").onclick=()=>goCourse(-1);
+document.getElementById("fNext").onclick=()=>goCourse(1);
+document.addEventListener("fullscreenchange",()=>{
+  if(!document.fullscreenElement&&usedFS)setFocus(false);
+});
+addEventListener("keydown",e=>{
+  if(document.documentElement.dataset.focus!=="on")return;
+  if(e.key==="Escape")setFocus(false);
+  else if(e.key==="ArrowLeft"&&!e.altKey&&!e.metaKey)goCourse(-1);
+  else if(e.key==="ArrowRight"&&!e.altKey&&!e.metaKey)goCourse(1);
+});
 function printCourse(){
   if(!COURSES.length)return;
   const old=document.title; document.title=COURSES[current].short;
